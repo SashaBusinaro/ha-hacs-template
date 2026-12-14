@@ -1,6 +1,5 @@
 """Integration setup for integration_blueprint."""
 
-from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
@@ -8,8 +7,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.loader import async_get_loaded_integration
 
 from .api import IntegrationBlueprintApiClient
-from .const import DOMAIN, LOGGER
-from .coordinator import BlueprintDataUpdateCoordinator
+from .coordinator import IntegrationBlueprintDataUpdateCoordinator
 from .data import IntegrationBlueprintData
 
 if TYPE_CHECKING:
@@ -36,20 +34,18 @@ async def async_setup_entry(
     entry: IntegrationBlueprintConfigEntry,
 ) -> bool:
     """Set up this integration using UI."""
-    coordinator = BlueprintDataUpdateCoordinator(
+    client = IntegrationBlueprintApiClient(
+        username=entry.data[CONF_USERNAME],
+        password=entry.data[CONF_PASSWORD],
+        session=async_get_clientsession(hass),
+    )
+    coordinator = IntegrationBlueprintDataUpdateCoordinator(
         hass=hass,
-        logger=LOGGER,
-        name=DOMAIN,
         config_entry=entry,
-        update_interval=timedelta(hours=1),
-        always_update=False,
+        client=client,
     )
     entry.runtime_data = IntegrationBlueprintData(
-        client=IntegrationBlueprintApiClient(
-            username=entry.data[CONF_USERNAME],
-            password=entry.data[CONF_PASSWORD],
-            session=async_get_clientsession(hass),
-        ),
+        client=client,
         integration=async_get_loaded_integration(hass, entry.domain),
         coordinator=coordinator,
     )
@@ -62,10 +58,11 @@ async def async_setup_entry(
     return True
 
 
-# NOTE: this template does not register an `entry.add_update_listener` by default.
-# Combining an update listener with config flow reloading methods is deprecated
-# (HA Core 2026.6+). If you implement an options flow later, add the listener here
-# and ensure your flow uses `async_update_and_abort()` instead of reloading methods.
+# NOTE: this template does not register an `entry.add_update_listener`.
+# If you add an options flow in config_flow.py, subclass `OptionsFlowWithReload`
+# so Home Assistant reloads the config entry automatically on option changes.
+# Do not combine `entry.add_update_listener` with `OptionsFlowWithReload` or
+# config-flow reloading helpers (deprecated in HA Core 2026.6+).
 # https://developers.home-assistant.io/blog/2026/05/07/config-entry-listener-together-with-reloading-methods/
 async def async_unload_entry(
     hass: HomeAssistant,

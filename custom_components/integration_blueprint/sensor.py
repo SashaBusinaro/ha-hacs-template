@@ -8,11 +8,12 @@ from .entity import IntegrationBlueprintEntity
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
-    from homeassistant.helpers.entity_platform import AddEntitiesCallback
+    from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
     from .data import IntegrationBlueprintConfigEntry
 
-PARALLEL_UPDATES = 1
+# Coordinator centralizes data updates for read-only platforms.
+PARALLEL_UPDATES = 0
 
 # NOTE: each EntityDescription `key` becomes part of the entity's unique_id
 # (`{entry_id}_{key}`), so it MUST be unique within a config entry. If you add
@@ -37,7 +38,7 @@ ENTITY_DESCRIPTIONS = (
 async def async_setup_entry(
     hass: HomeAssistant,  # noqa: ARG001 Unused function argument: `hass`
     entry: IntegrationBlueprintConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the sensor platform."""
     async_add_entities(

@@ -51,7 +51,7 @@ def _parse_retry_after(response: aiohttp.ClientResponse) -> int:
 
 def _verify_response_or_raise(response: aiohttp.ClientResponse) -> None:
     """Verify that the response is valid."""
-    if response.status in (401, 403):
+    if response.status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
         msg = "Invalid credentials"
         raise IntegrationBlueprintApiClientAuthenticationError(
             msg,
@@ -87,7 +87,7 @@ class IntegrationBlueprintApiClient:
         )
 
     async def async_set_title(self, value: str) -> Any:
-        """Get data from the API."""
+        """Update the title in the API."""
         return await self._api_wrapper(
             method="patch",
             url="https://jsonplaceholder.typicode.com/posts/1",
@@ -99,8 +99,8 @@ class IntegrationBlueprintApiClient:
         self,
         method: str,
         url: str,
-        data: dict | None = None,
-        headers: dict | None = None,
+        data: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> Any:
         """Get information from the API."""
         try:
@@ -112,6 +112,8 @@ class IntegrationBlueprintApiClient:
                     json=data,
                 )
                 _verify_response_or_raise(response)
+                if response.status == HTTPStatus.NO_CONTENT:
+                    return None
                 return await response.json()
 
         except TimeoutError as exception:

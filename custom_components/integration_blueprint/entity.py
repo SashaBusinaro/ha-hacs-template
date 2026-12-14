@@ -1,4 +1,4 @@
-"""BlueprintEntity class."""
+"""IntegrationBlueprintEntity class."""
 
 from typing import TYPE_CHECKING
 
@@ -6,21 +6,30 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import ATTRIBUTION
-from .coordinator import BlueprintDataUpdateCoordinator
+from .coordinator import IntegrationBlueprintDataUpdateCoordinator
 
 if TYPE_CHECKING:
     from homeassistant.helpers.entity import EntityDescription
 
 
-class IntegrationBlueprintEntity(CoordinatorEntity[BlueprintDataUpdateCoordinator]):
-    """BlueprintEntity class."""
+# NOTE: avoid Recorder database bloat in `extra_state_attributes`. Prefer
+# dedicated diagnostic `SensorEntity` instances over cramming data into
+# attributes, and never store volatile timestamps or counters in attributes.
+# If an entity must expose non-historical attributes, exclude them from the
+# Recorder by defining `_unrecorded_attributes = frozenset({"attr_name"})` as
+# a class attribute on the entity subclass (never on `self` in `__init__`, as
+# Home Assistant computes unrecorded attributes in `__init_subclass__`).
+class IntegrationBlueprintEntity(
+    CoordinatorEntity[IntegrationBlueprintDataUpdateCoordinator]
+):
+    """IntegrationBlueprintEntity class."""
 
     _attr_attribution = ATTRIBUTION
     _attr_has_entity_name = True
 
     def __init__(
         self,
-        coordinator: BlueprintDataUpdateCoordinator,
+        coordinator: IntegrationBlueprintDataUpdateCoordinator,
         entity_description: EntityDescription,
     ) -> None:
         """Initialize."""

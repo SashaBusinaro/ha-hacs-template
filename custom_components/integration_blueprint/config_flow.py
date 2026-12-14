@@ -1,4 +1,6 @@
-"""Adds config flow for Blueprint."""
+"""Adds config flow for integration_blueprint."""
+
+from typing import Any
 
 import voluptuous as vol
 from homeassistant import config_entries
@@ -6,7 +8,7 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.loader import async_get_loaded_integration
-from slugify import slugify
+from homeassistant.util import slugify
 
 from .api import (
     IntegrationBlueprintApiClient,
@@ -16,30 +18,48 @@ from .api import (
 )
 from .const import DOMAIN, LOGGER
 
+STEP_USER_DATA_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_USERNAME): selector.TextSelector(
+            selector.TextSelectorConfig(
+                type=selector.TextSelectorType.TEXT,
+            ),
+        ),
+        vol.Required(CONF_PASSWORD): selector.TextSelector(
+            selector.TextSelectorConfig(
+                type=selector.TextSelectorType.PASSWORD,
+            ),
+        ),
+    },
+)
+
 
 # NOTE: this template only implements the initial `user` step. Production
 # integrations typically also implement:
 #   - reauth flow (triggered by raising ConfigEntryAuthFailed from the
 #     coordinator) — async_step_reauth + async_step_reauth_confirm
 #   - reconfigure flow — async_step_reconfigure
-#   - options flow — for runtime-tunable settings (poll interval, etc.)
+#   - options flow — subclass `config_entries.OptionsFlowWithReload` for
+#     runtime-tunable settings (poll interval, etc.); Home Assistant reloads
+#     the entry automatically when options change, so do not combine it with
+#     `entry.add_update_listener` (deprecated in HA Core 2026.6+)
 #   - discovery — declare zeroconf/ssdp/dhcp/bluetooth/usb/mqtt matchers in
 #     manifest.json and implement the corresponding async_step_<source>
-# Note on reloading (HA 2026.6+): do not combine an entry update listener
-# (`entry.add_update_listener`) with reloading methods in the config flow
-# (`async_update_reload_and_abort` or `_abort_if_unique_id_configured(updates=...)`).
+# NOTE (SSOT): keep connection identity and credentials in `entry.data`
+# (updated via reauth/reconfigure) and runtime-tunable settings in
+# `entry.options` — never duplicate the same key in both.
 # https://developers.home-assistant.io/docs/config_entries_config_flow_handler
-class BlueprintFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
-    """Config flow for Blueprint."""
+class IntegrationBlueprintFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
+    """Config flow for integration_blueprint."""
 
     VERSION = 1
 
     async def async_step_user(
         self,
-        user_input: dict | None = None,
+        user_input: dict[str, Any] | None = None,
     ) -> config_entries.ConfigFlowResult:
         """Handle a flow initialized by the user."""
-        _errors = {}
+        _errors: dict[str, str] = {}
         if user_input is not None:
             try:
                 await self._test_credentials(
@@ -69,31 +89,20 @@ class BlueprintFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                 )
 
         integration = async_get_loaded_integration(self.hass, DOMAIN)
-        assert integration.documentation is not None, (  # noqa: S101
-            "Integration documentation URL is not set in manifest.json"
+        suggested_values = (
+            {k: v for k, v in user_input.items() if k != CONF_PASSWORD}
+            if user_input is not None
+            else None
         )
 
         return self.async_show_form(
             step_id="user",
             description_placeholders={
-                "documentation_url": integration.documentation,
+                "documentation_url": integration.documentation or "",
             },
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_USERNAME,
-                        default=(user_input or {}).get(CONF_USERNAME, vol.UNDEFINED),
-                    ): selector.TextSelector(
-                        selector.TextSelectorConfig(
-                            type=selector.TextSelectorType.TEXT,
-                        ),
-                    ),
-                    vol.Required(CONF_PASSWORD): selector.TextSelector(
-                        selector.TextSelectorConfig(
-                            type=selector.TextSelectorType.PASSWORD,
-                        ),
-                    ),
-                },
+            data_schema=self.add_suggested_values_to_schema(
+                STEP_USER_DATA_SCHEMA,
+                suggested_values,
             ),
             errors=_errors,
         )

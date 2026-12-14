@@ -1,5 +1,6 @@
 """DataUpdateCoordinator for integration_blueprint."""
 
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -10,8 +11,12 @@ from .api import (
     IntegrationBlueprintApiClientError,
     IntegrationBlueprintApiClientRateLimitError,
 )
+from .const import DOMAIN, LOGGER
 
 if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+
+    from .api import IntegrationBlueprintApiClient
     from .data import IntegrationBlueprintConfigEntry
 
 
@@ -23,15 +28,32 @@ if TYPE_CHECKING:
 # NOTE: `Any` is the coordinator data type. Once your API client returns a
 # typed object (dataclass/TypedDict), substitute it here and in
 # `_async_update_data` so entities get typed `coordinator.data`.
-class BlueprintDataUpdateCoordinator(DataUpdateCoordinator[Any]):
+class IntegrationBlueprintDataUpdateCoordinator(DataUpdateCoordinator[Any]):
     """Class to manage fetching data from the API."""
 
     config_entry: IntegrationBlueprintConfigEntry
 
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        config_entry: IntegrationBlueprintConfigEntry,
+        client: IntegrationBlueprintApiClient,
+    ) -> None:
+        """Initialize the coordinator."""
+        super().__init__(
+            hass=hass,
+            logger=LOGGER,
+            name=DOMAIN,
+            config_entry=config_entry,
+            update_interval=timedelta(hours=1),
+            always_update=False,
+        )
+        self.client = client
+
     async def _async_update_data(self) -> Any:
         """Update data via library."""
         try:
-            return await self.config_entry.runtime_data.client.async_get_data()
+            return await self.client.async_get_data()
         except IntegrationBlueprintApiClientAuthenticationError as exception:
             raise ConfigEntryAuthFailed(exception) from exception
         except IntegrationBlueprintApiClientRateLimitError as exception:
