@@ -1,6 +1,6 @@
 {
   "domain": "integration_blueprint",
-  "name": "Integration blueprint",
+  "name": "YOUR_INTEGRATION_NAME",
   "codeowners": [
     "@YOUR_GITHUB_USERNAME"
   ],
