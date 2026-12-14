@@ -12,16 +12,35 @@ been done yet — complete the **Bootstrap** section below before doing any real
 
 ## Bootstrap (one-off, first clone only)
 
-### 1. Replace placeholders
+Complete every step below in order before starting feature work so no template
+residue remains in the new repository:
+
+### 1. Replace placeholders and rename the domain
 
 Follow the **placeholder table in `README.md`** (section "Replace the placeholders")
-to do a find-and-replace across the whole repository, then rename the directory:
+to replace every token across `custom_components/`, `tests/`, `config/`,
+`release-please-config.json`, `hacs.json`, and documentation (including
+`IntegrationBlueprint` → `<PascalCaseDomain>` and `YOUR_INTEGRATION_NAME`), then
+rename the integration directory:
 
 ```bash
 git mv custom_components/integration_blueprint "custom_components/<your-domain>"
 ```
 
-### 2. Configure the repository (requires GitHub CLI)
+### 2. Update `LICENSE` and strip template-only documentation
+
+- **`LICENSE`**: add the new copyright holder and year (`Copyright (c) <year> <author>`).
+  Keep the upstream MIT notice alongside yours while substantial template boilerplate
+  remains, or replace it once custom integration code replaces the boilerplate.
+- **`README.md`**: replace the template title/overview with end-user integration
+  documentation (supported devices/features, configuration parameters, entities,
+  and removal instructions per the Home Assistant Quality Scale) and delete the
+  template-only sections.
+- **`AGENTS.md`**: delete this entire `## Bootstrap (one-off, first clone only)`
+  section (and the bootstrap check sentence at the top) once bootstrap is complete,
+  and adapt `## Project layout` to the real integration.
+
+### 3. Configure the repository (requires GitHub CLI)
 
 ```bash
 OWNER=your-github-username
@@ -42,12 +61,13 @@ gh repo edit "$OWNER/$REPO" \
   --add-topic integration
 ```
 
-Without step 1: release-please fails with `403` when opening a Release PR.
-Without step 2: the `Validate` workflow's HACS job fails — a missing description
-causes `<Validation description> failed` and missing topics cause
-`<Validation topics> failed: The repository has no valid topics`.
+Without the workflow permission command: `release-please` fails with `403` when
+opening a Release PR.
+Without the `gh repo edit` command: the `Validate` workflow's HACS job fails — a
+missing description causes `<Validation description> failed` and missing topics
+cause `<Validation topics> failed: The repository has no valid topics`.
 
-### 3. Add brand images
+### 4. Add brand images
 
 Create a `brand/` directory inside `custom_components/<domain>/` and add at
 least `icon.png` (256×256 px, transparent background). See the
@@ -56,14 +76,17 @@ for the full spec. Once the images are committed, remove the `ignore: brands`
 line from `.github/workflows/validate.yml` so the HACS validation job enforces
 the check going forward.
 
-### 4. Run setup
+### 5. Run setup, lint, and tests
 
 ```bash
 scripts/setup
+scripts/lint
+scripts/test
 ```
 
-Creates `venv/`, installs dev deps from `requirements.txt`, and installs
-pre-commit hooks.
+Creates `venv/` (preferring Python 3.14), installs dev/test deps from
+`requirements.txt`, installs pre-commit hooks, and verifies both linting and
+the `pytest-homeassistant` suite pass.
 
 ## Hard rules
 
@@ -103,6 +126,11 @@ pre-commit hooks.
   `requirements.txt`; both `scripts/lint` and CI run it through pre-commit.
 - **Do not commit secrets** or files under `config/` other than
   `config/configuration.yaml` (enforced by `.gitignore`).
+- **Avoid Recorder database bloat** — never expose volatile timestamps or
+  counters in `extra_state_attributes`. Prefer dedicated diagnostic
+  `SensorEntity` instances; if an entity must expose non-historical attributes,
+  exclude them via a class-level `_unrecorded_attributes = frozenset({...})`
+  attribute on the entity subclass (never assign it on `self` in `__init__`).
 
 ## Project layout
 
@@ -114,20 +142,23 @@ custom_components/<domain>/   # integration source
   coordinator.py     # DataUpdateCoordinator
   const.py           # DOMAIN, LOGGER, attribution
   data.py            # runtime_data dataclass + typed ConfigEntry alias
+  diagnostics.py     # redacted diagnostics dump (async_redact_data)
   entity.py          # shared base entity
   binary_sensor.py / sensor.py / switch.py   # platform entities
   manifest.json      # HA integration metadata
   translations/      # UI strings (en.json is canonical)
+tests/               # pytest-homeassistant test suite
 config/              # HA dev config loaded by scripts/develop
-scripts/             # lint / develop / setup wrappers
+scripts/             # setup / lint / test / develop wrappers
 ```
 
 ## Development workflow
 
 ### Shell
 
-- `scripts/setup` — create `venv/` (recreates it on platform mismatch), install dev deps (`requirements.txt`), install pre-commit hooks
+- `scripts/setup` — create `venv/` (prefers `python3.14` and recreates on platform or Python `major.minor` mismatch), install dev/test deps (`requirements.txt`), install pre-commit hooks
 - `scripts/lint` — auto-calls `scripts/setup` if the venv is missing or invalid, then runs `pre-commit run --all-files` (same pipeline as CI)
+- `scripts/test` — auto-calls `scripts/setup` if the venv is missing or invalid, then runs `pytest` (same suite as CI)
 - `scripts/develop` — auto-calls `scripts/setup` if the venv is missing or invalid, then starts Home Assistant on port 8123 with the integration loaded
 
 ### VS Code
@@ -136,6 +167,7 @@ Tasks are pre-configured in `.vscode/tasks.json`:
 
 - **Run task → "Run Home Assistant"** — starts the dev server (calls `scripts/develop`).
 - **Run task → "Lint"** — runs Ruff format + check with auto-fix (calls `scripts/lint`).
+- **Run task → "Test"** — runs the pytest suite (calls `scripts/test`).
 - **F5 → "Home Assistant"** — launches HA under the debugger; breakpoints work in `custom_components/`.
 
 Do not duplicate task definitions; extend `.vscode/tasks.json` only if a new
@@ -171,10 +203,12 @@ pre-commit run ruff-check --all-files   # single hook
 
 ## Validation
 
-CI runs three workflows on every push and PR (see `.github/workflows/`):
+CI runs four workflows on every push and PR (see `.github/workflows/`):
 
 - **lint.yml** — the full pre-commit suite (`pre-commit run --all-files`) on
   Python 3.14 — the same pipeline as `scripts/lint`.
+- **test.yml** — runs `pytest` (`pytest-homeassistant`) on Python 3.14 — the
+  same suite as `scripts/test`.
 - **validate.yml** — `hassfest` (manifest, structure, translations) and HACS
   validation. Runs daily on cron too.
 - **release-please.yml** — opens / updates the Release PR on `main`. Requires
@@ -204,11 +238,13 @@ when a single line genuinely needs to break a rule.
   Dependabot updates it weekly with grouped PRs (see `.github/dependabot.yml`).
 - Hook versions in `.pre-commit-config.yaml` (including Ruff) are updated by
   Dependabot's `pre-commit` ecosystem — no manual bumping needed.
-- `homeassistant` is **excluded** from Dependabot — it must stay in sync with
-  the `homeassistant` key in `hacs.json`. Bump them together manually.
-  When bumping the minimum HA version, update all three places in lockstep:
-  `hacs.json → homeassistant`, `requirements.txt → homeassistant==`, and any
-  minimum-version statement in `README.md` if one is present.
+- `homeassistant` and `pytest-homeassistant` are **excluded** from Dependabot —
+  both must stay in lockstep with the `homeassistant` key in `hacs.json`. Bump
+  them together manually.
+  When bumping the minimum HA version, update all places in lockstep:
+  `hacs.json → homeassistant`, `requirements.txt → homeassistant==`,
+  `requirements.txt → pytest-homeassistant==`, and any minimum-version statement
+  in `README.md` if one is present.
 
 ## Extension points
 

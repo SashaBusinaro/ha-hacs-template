@@ -1,12 +1,18 @@
 # ha-hacs-template
 
 [![Validate][validate-badge]][validate-url]
+[![Lint][lint-badge]][lint-url]
+[![Tests][tests-badge]][tests-url]
 [![HACS Custom][hacs-badge]][hacs-url]
 [![Release][release-badge]][release-url]
 [![License][license-badge]][license-url]
 
 [validate-badge]: https://img.shields.io/github/actions/workflow/status/SashaBusinaro/ha-hacs-template/validate.yml?style=for-the-badge&label=Validate
 [validate-url]: https://github.com/SashaBusinaro/ha-hacs-template/actions/workflows/validate.yml
+[lint-badge]: https://img.shields.io/github/actions/workflow/status/SashaBusinaro/ha-hacs-template/lint.yml?style=for-the-badge&label=Lint
+[lint-url]: https://github.com/SashaBusinaro/ha-hacs-template/actions/workflows/lint.yml
+[tests-badge]: https://img.shields.io/github/actions/workflow/status/SashaBusinaro/ha-hacs-template/test.yml?style=for-the-badge&label=Tests
+[tests-url]: https://github.com/SashaBusinaro/ha-hacs-template/actions/workflows/test.yml
 [hacs-badge]: https://img.shields.io/badge/HACS-Custom-41BDF5?style=for-the-badge&logo=homeassistantcommunitystore&logoColor=white
 [hacs-url]: https://www.hacs.xyz/docs/faq/custom_repositories/
 [release-badge]: https://img.shields.io/github/v/release/SashaBusinaro/ha-hacs-template?style=for-the-badge&color=blue
@@ -72,6 +78,8 @@ If you prefer not to use HACS:
 | **HACS validation** | Checks that the integration meets [HACS requirements](https://hacs.xyz/docs/publish/requirements) |
 | **Pre-commit** | Ruff + JSON/YAML/whitespace checks before every local commit |
 | **Lint CI** | Runs the same pre-commit suite on every push and PR |
+| **Tests CI** | Runs `pytest` with the official `pytest-homeassistant` package on every push and PR |
+| **Diagnostics** | Sample `diagnostics.py` with automatic credential redaction (`async_redact_data`) |
 | **release-please** | Opens a Release PR automatically on every Conventional Commit merged to `main`; bumps `manifest.json` version and generates `CHANGELOG.md` |
 | **Dependabot** | Weekly PRs for GitHub Actions, Python dev-deps, pre-commit hooks and dev containers |
 | **devcontainer** | One-click Home Assistant dev environment in VS Code |
@@ -88,22 +96,25 @@ If you prefer not to use HACS:
 | `.github/ISSUE_TEMPLATE/*.yml` | Bug report and feature request templates |
 | `.github/PULL_REQUEST_TEMPLATE.md` | Pull request checklist (Conventional Commits) |
 | `.github/workflows/lint.yml` | Pre-commit suite in CI (same as `scripts/lint`) |
+| `.github/workflows/test.yml` | Pytest suite in CI (same as `scripts/test`) |
 | `.github/workflows/validate.yml` | hassfest and HACS validation |
 | `.github/workflows/release-please.yml` | Automated releases via Conventional Commits |
 | `.pre-commit-config.yaml` | Pre-commit hooks (JSON/YAML, Ruff, codespell) |
 | `.ruff.toml` | Ruff configuration (aligned with HA Core) |
 | `.vscode/extensions.json` | Recommended VS Code extensions (mirrors devcontainer) |
 | `.vscode/launch.json` | F5 debug configuration for Home Assistant |
-| `.vscode/tasks.json` | VS Code tasks for Setup / Lint / Run Home Assistant |
+| `.vscode/tasks.json` | VS Code tasks for Setup / Lint / Test / Run Home Assistant |
+| `pyproject.toml` | Pytest configuration for `pytest-homeassistant` |
 | `release-please-config.json` | release-please configuration |
 | `.release-please-manifest.json` | Current version tracking for release-please |
 | `AGENTS.md` | Guidance for AI agents working in this repo |
 | `CHANGELOG.md` | Auto-generated changelog (managed by release-please) |
 | `config/configuration.yaml` | HA config loaded by the devcontainer |
-| `custom_components/integration_blueprint/` | Integration source — rename to your domain |
+| `custom_components/integration_blueprint/` | Integration source (including `diagnostics.py`) — rename to your domain |
 | `hacs.json` | HACS metadata (integration name, minimum HA version) |
-| `scripts/` | Helper scripts: `setup` (install deps), `lint` (format + check), `develop` (run HA) |
-| `requirements.txt` | Dev / lint Python dependencies |
+| `scripts/` | Helper scripts: `setup` (install deps), `lint` (format + check), `test` (run pytest), `develop` (run HA) |
+| `tests/` | Baseline test suite using `pytest-homeassistant` |
+| `requirements.txt` | Dev / test Python dependencies |
 | `CONTRIBUTING.md` | Contribution guidelines |
 
 ---
@@ -154,8 +165,8 @@ replace every occurrence of the tokens below across the whole repository.
 | Placeholder | Replace with |
 |---|---|
 | `integration_blueprint` | your integration domain (lowercase, pattern `[a-z][a-z0-9_]*`), e.g. `my_integration` |
-| `Integration blueprint` | your integration display name, e.g. `My Integration` |
-| `YOUR_INTEGRATION_NAME` | your integration display name |
+| `IntegrationBlueprint` | your integration PascalCase prefix for Python classes/types, e.g. `MyIntegration` |
+| `YOUR_INTEGRATION_NAME` | your integration display name, e.g. `My Integration` |
 | `YOUR_GITHUB_USERNAME` | your GitHub username |
 | `YOUR_REPO_NAME` | your GitHub repository name |
 | `SashaBusinaro/ha-hacs-template` | `<your-user>/<your-repo>` — **skip the URL ending in `.git`** in the "Keeping your fork in sync" section below; that one must keep pointing at the upstream template |
@@ -168,10 +179,16 @@ Then rename the integration directory to match the new domain:
 git mv custom_components/integration_blueprint "custom_components/<your-domain>"
 ```
 
-You can delete this entire section from your README once the substitution is
-complete — it only exists to drive the one-off setup.
+### 6. Clean up template files, brand images & `LICENSE`
 
-### 6. Start developing
+Before shipping your first commit:
+
+- **`LICENSE`** — add your own copyright notice (`Copyright (c) <year> <your-name>`). Keep the upstream MIT notice alongside yours while substantial template boilerplate remains, or replace it once your integration code replaces the sample boilerplate.
+- **`README.md`** — replace the `# ha-hacs-template` title and overview with your integration's description, document supported devices/features, configuration parameters, entities, and **removal instructions** (Home Assistant Quality Scale), and delete the template-only sections (*What's included*, *File structure*, *How to use this template*, *Pre-commit*, *Releases*, *Dependabot*, *Keeping your fork in sync*, *Next steps*).
+- **`AGENTS.md`** — delete the one-off `## Bootstrap (one-off, first clone only)` section (and the top bootstrap notice) once setup is complete.
+- **Brand images** — add `custom_components/<your-domain>/brand/icon.png` (256×256 px, transparent background) and remove the `ignore: brands` line from `.github/workflows/validate.yml`.
+
+### 7. Start developing
 
 Open the repository in VS Code and choose
 **"Dev Containers: Reopen in Container"** to get a full Home Assistant instance running
@@ -182,14 +199,17 @@ VS Code is pre-configured with:
 - **Run task → "Run Home Assistant"** to start the dev server.
 - **F5 → "Home Assistant"** to launch HA under the debugger (breakpoints work in `custom_components/`).
 - **Run task → "Lint"** to run Ruff format + check with auto-fix.
+- **Run task → "Test"** to run the `pytest` suite.
 
-Or run the dev server directly from the shell:
+Or run the commands directly from the shell:
 
 ```bash
-scripts/develop
+scripts/develop   # start Home Assistant on port 8123
+scripts/lint      # run pre-commit hooks on all files
+scripts/test      # run pytest suite
 ```
 
-`scripts/develop` automatically activates the `venv/` created by `scripts/setup`,
+All scripts automatically activate the `venv/` created by `scripts/setup`,
 so no manual activation is needed.
 
 ---
@@ -293,13 +313,14 @@ Dependabot opens **weekly grouped PRs** (every Monday) for:
 
 | Ecosystem | PR strategy |
 |---|---|
-| GitHub Actions | Minor + patch versions bundled into one PR; major updates separate |
-| Python (pip) | Minor + patch bundled; patch PRs wait 3 days, minor PRs 7 days before opening |
-| pre-commit hooks | Weekly, ungrouped — keeps Ruff and the other hook pins current |
-| Dev containers | Weekly, ungrouped |
+| Dev containers | Minor + patch bundled into one weekly PR; major updates separate |
+| GitHub Actions | Minor + patch bundled into one weekly PR; SHA-pinned `home-assistant/actions*` grouped separately; major updates separate |
+| Python (pip) | Minor + patch bundled; patch PRs wait 3 days, minor PRs 7 days before opening; major updates separate |
+| pre-commit hooks | Weekly grouped PR (includes `0.x` minor bumps of Ruff alongside the other hook pins) |
 
-`homeassistant` is excluded from automatic updates — it must stay in sync with
-the `homeassistant` key in `hacs.json`. Bump them together manually.
+`homeassistant` and `pytest-homeassistant` are excluded from automatic updates —
+both must stay in lockstep with the `homeassistant` key in `hacs.json`. Bump
+all three together manually.
 
 ---
 
@@ -321,8 +342,8 @@ Resolve conflicts on the files you've customized (typically `manifest.json`,
 
 ## Next steps
 
-- Add **tests** using [`pytest-homeassistant-custom-component`](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component)
-- Add **brand images** (logo/icon) to `custom_components/<domain>/brand/`
+- Expand **tests** in `tests/` using the pre-configured official [`pytest-homeassistant`](https://pypi.org/project/pytest-homeassistant/) suite (`scripts/test`)
+- Add **brand images** (logo/icon) to `custom_components/<domain>/brand/` and remove `ignore: brands` from `.github/workflows/validate.yml`
 - Publish to HACS as a [Custom Repository](https://www.hacs.xyz/docs/faq/custom_repositories/)
   or submit to the [HACS default store](https://hacs.xyz/docs/publish/start)
 - Share on the [Home Assistant Community Forum](https://community.home-assistant.io/)
